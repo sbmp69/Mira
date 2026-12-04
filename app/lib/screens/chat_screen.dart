@@ -683,7 +683,23 @@ class _ChatScreenState extends State<ChatScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.call, color: AppColors.primary),
-            onPressed: () => context.push('/call/${widget.companionId}'),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: const Text(
+                    'Voice calling is coming soon! ✨',
+                    style: TextStyle(color: AppColors.text),
+                  ),
+                  backgroundColor: AppColors.surfaceLight,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: AppColors.glassBorder),
+                  ),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.more_vert, color: AppColors.textMuted),
