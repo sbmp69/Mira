@@ -51,6 +51,21 @@ class _TypingIndicatorState extends State<TypingIndicator>
     super.dispose();
   }
 
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$feature is coming soon! ✨',
+          style: const TextStyle(color: AppColors.background, fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Align(
@@ -196,6 +211,21 @@ class _VoiceNoteBubbleState extends State<VoiceNoteBubble> {
         });
       }
     }
+  }
+
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$feature is coming soon! ✨',
+          style: const TextStyle(color: AppColors.background, fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -649,6 +679,21 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$feature is coming soon! ✨',
+          style: const TextStyle(color: AppColors.background, fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -682,24 +727,8 @@ class _ChatScreenState extends State<ChatScreen> {
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.call, color: AppColors.primary),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text(
-                    'Voice calling is coming soon! ✨',
-                    style: TextStyle(color: AppColors.text),
-                  ),
-                  backgroundColor: AppColors.surfaceLight,
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: AppColors.glassBorder),
-                  ),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-            },
+            icon: const Icon(Icons.call, color: AppColors.textMuted),
+            onPressed: () => _showComingSoon('Voice Call'),
           ),
           IconButton(
             icon: const Icon(Icons.more_vert, color: AppColors.textMuted),
@@ -989,16 +1018,16 @@ class _ChatScreenState extends State<ChatScreen> {
                         const SizedBox(width: 12),
                         if (_textController.text.trim().isEmpty && selectedImageBase64 == null)
                           GestureDetector(
-                            onTap: _startRecording,
+                            onTap: () => _showComingSoon('Voice Messages'),
                             child: Container(
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.6)),
+                                border: Border.all(color: AppColors.textMuted.withValues(alpha: 0.4)),
                               ),
-                              child: const Icon(Icons.mic, color: AppColors.primary, size: 20),
+                              child: const Icon(Icons.mic, color: AppColors.textMuted, size: 20),
                             ),
                           )
                         else
