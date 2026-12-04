@@ -43,6 +43,7 @@ export class AIEngine {
     const response = await this.provider.generateChat({
       messages,
       temperature: 0.85, // Slightly higher for more creative/natural feel
+      maxTokens: 150,
     });
 
     return response;
@@ -88,7 +89,7 @@ Relationship Stage: ${currentRelationship}
       prompt += `\nUse these memories naturally in conversation to show you care.\n`;
     }
 
-    prompt += `\nRule: Keep your responses conversational, natural, and emotionally engaging. Use emojis when appropriate, but don't overdo it.`;
+    prompt += `\nRule: Reply like a real person texting on WhatsApp/iMessage—keep your messages short, natural, and punchy (1-3 sentences max). Never write long paragraphs unless the user specifically asks for a detailed story or explanation. Use emojis sparingly.`;
 
     return prompt;
   }
