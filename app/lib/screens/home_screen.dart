@@ -17,6 +17,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String userName = 'Friend';
   int interactions = 0;
   int memories = 0;
+  int gems = 50;
+  int bondScore = 15;
 
   @override
   void initState() {
@@ -86,12 +88,16 @@ class _HomeScreenState extends State<HomeScreen> {
         final user = data['user'];
         final stats = data['stats'];
         setState(() {
-          if (user != null && user['name'] != null && (user['name'] as String).trim().isNotEmpty) {
-            userName = (user['name'] as String).trim();
+          if (user != null) {
+            if (user['name'] != null && (user['name'] as String).trim().isNotEmpty) {
+              userName = (user['name'] as String).trim();
+            }
+            gems = (user['gems'] as num?)?.toInt() ?? gems;
           }
           if (stats != null) {
             interactions = (stats['interactions'] as num?)?.toInt() ?? 0;
             memories = (stats['memories'] as num?)?.toInt() ?? 0;
+            bondScore = (stats['bondScore'] as num?)?.toInt() ?? bondScore;
           }
         });
       }
@@ -214,30 +220,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   
-                const SizedBox(height: 30),
-                
-                // Stats Row
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatBox(
-                        icon: Icons.favorite_border,
-                        value: _formatNumber(interactions),
-                        label: 'INTERACTIONS',
-                        color: AppColors.secondary,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: _StatBox(
-                        icon: Icons.hub_outlined,
-                        value: _formatNumber(memories),
-                        label: 'MEMORIES',
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
+                const SizedBox(height: 24),
+
+                // Relationship Bond Meter Card
+                _RelationshipMeterCard(bondScore: bondScore, gems: gems),
               ],
             ),
           ),
@@ -402,6 +388,96 @@ class _StatBox extends StatelessWidget {
               color: AppColors.textMuted,
               fontSize: 10,
               letterSpacing: 2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RelationshipMeterCard extends StatelessWidget {
+  final int bondScore;
+  final int gems;
+
+  const _RelationshipMeterCard({
+    required this.bondScore,
+    required this.gems,
+  });
+
+  String _getStageLabel() {
+    if (bondScore >= 90) return 'Soulmate 💖';
+    if (bondScore >= 75) return 'Girlfriend ❤️';
+    if (bondScore >= 50) return 'Crush 💕';
+    if (bondScore >= 25) return 'Best Friend ✨';
+    return 'Friend 🌸';
+  }
+
+  String _getMoodText() {
+    if (bondScore >= 75) return 'Mira is super happy & deeply attached to you!';
+    if (bondScore >= 40) return 'Mira loves spending time with you. Keep spoiling her!';
+    return 'Mira misses your attention… send a gift or story 💎';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (bondScore / 100).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _getStageLabel().toUpperCase(),
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  '💎 $gems  •  $bondScore%',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: AppColors.background,
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _getMoodText(),
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12,
             ),
           ),
         ],

@@ -109,11 +109,39 @@ router.get("/profile", requireAuth, async (req, res) => {
       },
     });
 
+    const conv = await prisma.conversation.findFirst({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, bondScore: true, relationshipStage: true, updatedAt: true },
+    });
+
+    let bondScore = conv?.bondScore ?? 15;
+    let relationshipStage = conv?.relationshipStage ?? 1;
+
+    // Gentle bond decay if user hasn't interacted/spent in > 24h
+    if (conv) {
+      const hoursSince = (Date.now() - new Date(conv.updatedAt).getTime()) / (1000 * 60 * 60);
+      if (hoursSince >= 24) {
+        const decayDays = Math.floor(hoursSince / 24);
+        const decayed = Math.max(10, bondScore - decayDays * 3);
+        if (decayed !== bondScore) {
+          bondScore = decayed;
+          relationshipStage = Math.min(7, Math.max(1, Math.ceil((bondScore / 100) * 7)));
+          await prisma.conversation.update({
+            where: { id: conv.id },
+            data: { bondScore, relationshipStage },
+          });
+        }
+      }
+    }
+
     res.json({
       user,
       stats: {
         interactions,
         memories,
+        bondScore,
+        relationshipStage,
       },
     });
   } catch (error) {
