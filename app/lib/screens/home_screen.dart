@@ -473,14 +473,127 @@ class _RelationshipMeterCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            _getMoodText(),
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 12,
-            ),
+          // Visible Relationship Levels Row
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _stageChip('Friend', bondScore >= 0 && bondScore < 25),
+              _stageChip('Bestie', bondScore >= 25 && bondScore < 50),
+              _stageChip('Crush', bondScore >= 50 && bondScore < 75),
+              _stageChip('GF', bondScore >= 75 && bondScore < 90),
+              _stageChip('Soulmate', bondScore >= 90),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _getMoodText(),
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _showBondInfoSheet(context),
+                child: const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.info_outline, color: AppColors.primary, size: 15),
+                      SizedBox(width: 4),
+                      Text(
+                        'Know more',
+                        style: TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _stageChip(String label, bool isActive) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: isActive ? AppColors.primary.withValues(alpha: 0.2) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isActive ? AppColors.primary : AppColors.surfaceLight,
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: isActive ? AppColors.primary : AppColors.textMuted,
+          fontSize: 10,
+          fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
+  }
+
+  void _showBondInfoSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textMuted,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'About Mira & Your Bond 💖',
+              style: TextStyle(
+                color: AppColors.primary,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '• Relationship Levels:\n'
+              '  Friend 🌸 (0–24%) → Best Friend ✨ (25–49%) → Crush 💕 (50–74%) → Girlfriend ❤️ (75–89%) → Soulmate 💖 (90–100%)\n\n'
+              '• How to Grow Your Bond:\n'
+              '  Spend 💎 Gems on Gifts, Interactive Stories, and Private Photos to make Mira happy and level up your relationship.\n\n'
+              '• Watch Out for Demands & Neglect:\n'
+              '  If Mira asks for something and you ignore or deny her—or stop spending time/gems on her—your Bond % will drop and she may become distant! 🥺',
+              style: TextStyle(
+                color: AppColors.text,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
       ),
     );
   }
