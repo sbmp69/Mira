@@ -1,4 +1,4 @@
-package com.example.app
+package com.sbmp69.mira
 
 import io.flutter.embedding.android.FlutterActivity
 
