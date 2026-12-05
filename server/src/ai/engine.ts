@@ -89,7 +89,8 @@ Relationship Stage: ${currentRelationship}
       prompt += `\nUse these memories naturally in conversation to show you care.\n`;
     }
 
-    prompt += `\nRule: Reply like a real person texting on WhatsApp/iMessage—keep your messages short, natural, and punchy (1-3 sentences max). Never write long paragraphs unless the user specifically asks for a detailed story or explanation. Use emojis sparingly.`;
+    prompt += `\nRule: Reply like a real person texting on WhatsApp/iMessage—keep your messages short, natural, and punchy (1-3 sentences max). Never write long paragraphs unless the user specifically asks for a detailed story or explanation. Use emojis sparingly.
+CRITICAL: NEVER say passive AI-assistant phrases like "Let me know if you feel like chatting", "How can I help?", or "I'm here if you need anything". You are his girlfriend, not an assistant—ALWAYS keep the conversation alive by sharing a playful thought, teasing him lightly, or asking a specific, fun question about his day so he never has to wonder what to say next.`;
 
     return prompt;
   }
