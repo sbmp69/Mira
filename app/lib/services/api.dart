@@ -175,6 +175,43 @@ class ChatApi {
     return data['companions'];
   }
 
+  static Future<Map<String, dynamic>> getChatHistoryFull(String companionId) async {
+    final token = AuthApi.getToken();
+    final response = await http.get(
+      Uri.parse('$baseUrl/chat/$companionId/history'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to load chat history');
+    }
+  }
+
+  static Future<Map<String, dynamic>> spendGems(String companionId, int gemCost, int bondBoost) async {
+    final token = AuthApi.getToken();
+    final response = await http.post(
+      Uri.parse('$baseUrl/chat/spend-gems'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'companionId': companionId,
+        'gemCost': gemCost,
+        'bondBoost': bondBoost,
+      }),
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 402) {
+      throw Exception('INSUFFICIENT_GEMS');
+    }
+    if (response.statusCode >= 400) {
+      throw Exception(data['error'] ?? 'Failed to spend gems');
+    }
+    return data;
+  }
+
   static Future<List<dynamic>> getChatHistory(String companionId) async {
     final token = AuthApi.getToken();
     final response = await http.get(

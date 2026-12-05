@@ -86,6 +86,7 @@ router.get("/profile", requireAuth, async (req, res) => {
         name: true,
         country: true,
         languagePref: true,
+        gems: true,
         createdAt: true,
       },
     });

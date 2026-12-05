@@ -155,11 +155,11 @@ router.get('/:companionId/history', requireAuth, async (req, res) => {
 
     const conversation = await prisma.conversation.findFirst({
       where: { userId, companionId: companionId as string },
-      select: { id: true }
+      select: { id: true, bondScore: true, relationshipStage: true }
     });
 
     if (!conversation) {
-      return res.json({ messages: [] });
+      return res.json({ messages: [], bondScore: 15, relationshipStage: 1 });
     }
 
     const messages = await prisma.message.findMany({
@@ -176,7 +176,11 @@ router.get('/:companionId/history', requireAuth, async (req, res) => {
       }
     });
 
-    res.json({ messages: messages.reverse() });
+    res.json({
+      messages: messages.reverse(),
+      bondScore: conversation.bondScore,
+      relationshipStage: conversation.relationshipStage,
+    });
   } catch (error) {
     console.error('Chat history error:', error);
     res.status(500).json({ error: 'Failed to fetch history' });
@@ -194,6 +198,58 @@ router.post('/speak', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('TTS speak error:', error);
     res.status(500).json({ error: 'Failed to generate speech' });
+  }
+});
+
+// POST /api/chat/spend-gems
+router.post('/spend-gems', requireAuth, async (req, res) => {
+  try {
+    const userId = (req as any).userId;
+    const { companionId, gemCost, bondBoost } = req.body;
+    const cost = Math.max(0, Number(gemCost) || 0);
+    const boost = Math.max(0, Number(bondBoost) || 0);
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    if (user.gems < cost) {
+      return res.status(402).json({ error: 'Insufficient gems', gems: user.gems });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: { gems: { decrement: cost } },
+    });
+
+    let conversation = await prisma.conversation.findFirst({
+      where: { userId, companionId: companionId as string },
+    });
+
+    if (!conversation) {
+      conversation = await prisma.conversation.create({
+        data: { userId, companionId: companionId as string },
+      });
+    }
+
+    const newBond = Math.min(100, (conversation.bondScore || 15) + boost);
+    const newStage = Math.min(7, Math.max(1, Math.ceil((newBond / 100) * 7)));
+
+    const updatedConv = await prisma.conversation.update({
+      where: { id: conversation.id },
+      data: {
+        bondScore: newBond,
+        relationshipStage: newStage,
+      },
+    });
+
+    res.json({
+      gems: updatedUser.gems,
+      bondScore: updatedConv.bondScore,
+      relationshipStage: updatedConv.relationshipStage,
+    });
+  } catch (error) {
+    console.error('Spend gems error:', error);
+    res.status(500).json({ error: 'Failed to spend gems' });
   }
 });
 

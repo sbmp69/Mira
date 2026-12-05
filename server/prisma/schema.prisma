@@ -15,6 +15,7 @@ model User {
   country       String?
   languagePref  String?        @default("Auto")
   expoPushToken String?
+  gems          Int            @default(50)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   conversations Conversation[]
@@ -38,6 +39,7 @@ model Conversation {
   userId            String
   companionId       String
   relationshipStage Int       @default(1)
+  bondScore         Int       @default(15)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 

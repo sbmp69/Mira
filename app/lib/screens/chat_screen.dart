@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/colors.dart';
+import '../constants/mira_features.dart';
 import '../services/api.dart';
 import '../services/audio_service.dart';
 
@@ -49,21 +50,6 @@ class _TypingIndicatorState extends State<TypingIndicator>
       c.dispose();
     }
     super.dispose();
-  }
-
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$feature is coming soon! ✨',
-          style: const TextStyle(color: AppColors.background, fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: AppColors.primary,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
   }
 
   @override
@@ -213,21 +199,6 @@ class _VoiceNoteBubbleState extends State<VoiceNoteBubble> {
     }
   }
 
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$feature is coming soon! ✨',
-          style: const TextStyle(color: AppColors.background, fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: AppColors.primary,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final activeColor = widget.isUser ? AppColors.background : AppColors.primary;
@@ -352,6 +323,9 @@ class _ChatScreenState extends State<ChatScreen> {
   String? selectedImageUri;
   String? selectedImageBase64;
   Map<String, dynamic>? replyToMessage;
+  int _gems = 50;
+  int _bondScore = 15;
+  int _relationshipStage = 1;
 
   @override
   void initState() {
@@ -365,6 +339,18 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     _loadHistory();
+    _loadGems();
+  }
+
+  Future<void> _loadGems() async {
+    try {
+      final profile = await AuthApi.getProfile();
+      if (mounted && profile['user'] != null) {
+        setState(() {
+          _gems = (profile['user']['gems'] as num?)?.toInt() ?? 50;
+        });
+      }
+    } catch (_) {}
   }
 
   void _onTextChanged() {
@@ -420,8 +406,11 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     try {
-      final history = await ChatApi.getChatHistory(widget.companionId);
+      final historyData = await ChatApi.getChatHistoryFull(widget.companionId);
+      final List history = historyData['messages'] ?? [];
       if (mounted) {
+        _bondScore = (historyData['bondScore'] as num?)?.toInt() ?? _bondScore;
+        _relationshipStage = (historyData['relationshipStage'] as num?)?.toInt() ?? _relationshipStage;
         final parsed = history.map((msg) {
           final rawContent = (msg['content'] as String?) ?? '';
           final isVoice = rawContent.startsWith('[voice]:');
@@ -679,6 +668,273 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<bool> _spendGemsAndUpdate(int gemCost, int bondBoost) async {
+    try {
+      final res = await ChatApi.spendGems(widget.companionId, gemCost, bondBoost);
+      if (mounted) {
+        setState(() {
+          _gems = (res['gems'] as num?)?.toInt() ?? _gems;
+          _bondScore = (res['bondScore'] as num?)?.toInt() ?? _bondScore;
+          _relationshipStage = (res['relationshipStage'] as num?)?.toInt() ?? _relationshipStage;
+        });
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        final msg = e.toString().contains('INSUFFICIENT_GEMS')
+            ? 'Not enough Gems 💎! You have $_gems Gems.'
+            : 'Could not process Gems right now.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg, style: const TextStyle(color: Colors.white)),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _handleRequestPhoto() async {
+    final ok = await _spendGemsAndUpdate(MiraFeatures.photoGemCost, MiraFeatures.photoBondBoost);
+    if (!ok || !mounted) return;
+
+    // Pick an unrepeated photo from MiraFeatures.photoAssets
+    final prefs = await SharedPreferences.getInstance();
+    final used = prefs.getStringList('mira_used_photos_${widget.companionId}') ?? [];
+    var remaining = MiraFeatures.photoAssets.where((p) => !used.contains(p)).toList();
+    if (remaining.isEmpty) {
+      await prefs.remove('mira_used_photos_${widget.companionId}');
+      remaining = List.from(MiraFeatures.photoAssets);
+    }
+    final chosenAsset = remaining.first;
+    await prefs.setStringList('mira_used_photos_${widget.companionId}', [...used, chosenAsset]);
+
+    setState(() {
+      messages.add({
+        'id': 'user_photo_req_${DateTime.now().millisecondsSinceEpoch}',
+        'text': 'Send me a private photo of you 📸',
+        'isUser': true,
+        'isVoice': false,
+        'timestamp': _formatTime(DateTime.now()),
+      });
+      isTyping = true;
+    });
+    _scrollToBottom();
+
+    try {
+      final userId = AuthApi.getUserId() ?? 'user';
+      final res = await ChatApi.sendMessage(
+        userId,
+        widget.companionId,
+        'I just spent Gems to ask for a private selfie/photo of you! Send a short, sweet, flirty 1-sentence caption for the photo you just sent me.',
+      );
+      if (mounted) {
+        setState(() {
+          messages.add({
+            'id': res['message']?['id'] ?? 'mira_photo_${DateTime.now().millisecondsSinceEpoch}',
+            'text': res['message']?['content'] ?? 'Just for you 😘✨',
+            'isUser': false,
+            'isVoice': false,
+            'assetPhoto': chosenAsset,
+            'timestamp': _formatTime(DateTime.now()),
+          });
+        });
+        _scrollToBottom();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          messages.add({
+            'id': 'mira_photo_${DateTime.now().millisecondsSinceEpoch}',
+            'text': 'Just for you 😘✨',
+            'isUser': false,
+            'isVoice': false,
+            'assetPhoto': chosenAsset,
+            'timestamp': _formatTime(DateTime.now()),
+          });
+        });
+        _scrollToBottom();
+      }
+    } finally {
+      if (mounted) setState(() => isTyping = false);
+    }
+  }
+
+  Future<void> _startStory(MiraStory story) async {
+    Navigator.pop(context);
+    final ok = await _spendGemsAndUpdate(story.gemCost, story.bondBoost);
+    if (!ok || !mounted) return;
+
+    setState(() {
+      messages.add({
+        'id': 'story_${DateTime.now().millisecondsSinceEpoch}',
+        'text': '${story.emoji} Started Story: ${story.title}',
+        'isUser': true,
+        'isVoice': false,
+        'timestamp': _formatTime(DateTime.now()),
+      });
+      isTyping = true;
+    });
+    _scrollToBottom();
+
+    try {
+      final userId = AuthApi.getUserId() ?? 'user';
+      final res = await ChatApi.sendMessage(userId, widget.companionId, story.prompt);
+      if (mounted) {
+        setState(() {
+          messages.add({
+            'id': res['message']?['id'] ?? 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            'text': res['message']?['content'] ?? 'Let\'s begin our story ✨',
+            'isUser': false,
+            'isVoice': false,
+            'timestamp': _formatTime(DateTime.now()),
+          });
+        });
+        _scrollToBottom();
+      }
+    } finally {
+      if (mounted) setState(() => isTyping = false);
+    }
+  }
+
+  Future<void> _sendGift(MiraGift gift) async {
+    Navigator.pop(context);
+    final ok = await _spendGemsAndUpdate(gift.gemCost, gift.bondBoost);
+    if (!ok || !mounted) return;
+
+    setState(() {
+      messages.add({
+        'id': 'gift_${DateTime.now().millisecondsSinceEpoch}',
+        'text': '${gift.emoji} Sent Gift: ${gift.name}',
+        'isUser': true,
+        'isVoice': false,
+        'timestamp': _formatTime(DateTime.now()),
+      });
+      isTyping = true;
+    });
+    _scrollToBottom();
+
+    try {
+      final userId = AuthApi.getUserId() ?? 'user';
+      final res = await ChatApi.sendMessage(userId, widget.companionId, gift.prompt);
+      if (mounted) {
+        setState(() {
+          messages.add({
+            'id': res['message']?['id'] ?? 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            'text': res['message']?['content'] ?? 'Aww thank you so much! 💖',
+            'isUser': false,
+            'isVoice': false,
+            'timestamp': _formatTime(DateTime.now()),
+          });
+        });
+        _scrollToBottom();
+      }
+    } finally {
+      if (mounted) setState(() => isTyping = false);
+    }
+  }
+
+  void _showStoriesSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Column(
+        children: [
+          const SizedBox(height: 12),
+          Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.textMuted, borderRadius: BorderRadius.circular(2))),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Interactive Stories 📖', style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.w600)),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: MiraFeatures.stories.length,
+              itemBuilder: (_, i) {
+                final s = MiraFeatures.stories[i];
+                return ListTile(
+                  leading: Text(s.emoji, style: const TextStyle(fontSize: 28)),
+                  title: Text(s.title, style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
+                  subtitle: Text('${s.description} (+${s.bondBoost}% Bond)', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.primary),
+                    ),
+                    child: Text('💎 ${s.gemCost}', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                  onTap: () => _startStory(s),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showGiftsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Column(
+        children: [
+          const SizedBox(height: 12),
+          Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.textMuted, borderRadius: BorderRadius.circular(2))),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Send a Gift to Mira 🎁', style: TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.w600)),
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 0.85,
+              ),
+              itemCount: MiraFeatures.gifts.length,
+              itemBuilder: (_, i) {
+                final g = MiraFeatures.gifts[i];
+                return GestureDetector(
+                  onTap: () => _sendGift(g),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.glassBorder),
+                    ),
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(g.emoji, style: const TextStyle(fontSize: 30)),
+                        const SizedBox(height: 6),
+                        Text(g.name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.text, fontSize: 11, fontWeight: FontWeight.w500)),
+                        const SizedBox(height: 4),
+                        Text('💎 ${g.gemCost}  •  +${g.bondBoost}%', style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showComingSoon(String feature) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -704,9 +960,9 @@ class _ChatScreenState extends State<ChatScreen> {
           icon: const Icon(Icons.arrow_back, color: AppColors.primary),
           onPressed: () => context.pop(),
         ),
-        title: const Column(
+        title: Column(
           children: [
-            Text(
+            const Text(
               'M I R A',
               style: TextStyle(
                 color: AppColors.text,
@@ -715,24 +971,36 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             Text(
-              'Online',
-              style: TextStyle(
+              '❤️ $_bondScore% Bond',
+              style: const TextStyle(
                 color: AppColors.primary,
                 fontSize: 10,
-                letterSpacing: 1,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
               ),
             ),
           ],
         ),
         centerTitle: true,
         actions: [
+          Center(
+            child: Container(
+              margin: const EdgeInsets.only(right: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+              ),
+              child: Text(
+                '💎 $_gems',
+                style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.call, color: AppColors.textMuted),
             onPressed: () => _showComingSoon('Voice Call'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.more_vert, color: AppColors.textMuted),
-            onPressed: () {},
           ),
         ],
         bottom: PreferredSize(
@@ -825,6 +1093,18 @@ class _ChatScreenState extends State<ChatScreen> {
                                         style: TextStyle(
                                           color: isUser ? AppColors.background.withValues(alpha: 0.8) : AppColors.textMuted,
                                           fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  if (msg['assetPhoto'] != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.asset(
+                                          msg['assetPhoto'],
+                                          width: 220,
+                                          fit: BoxFit.cover,
                                         ),
                                       ),
                                     ),
@@ -988,7 +1268,22 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     )
                   else
-                    Row(
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Quick Action Bar: Photo, Stories, Gifts
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _buildQuickActionChip('📸 Photo', '💎 ${MiraFeatures.photoGemCost}', _handleRequestPhoto),
+                              _buildQuickActionChip('📖 Stories', '12', _showStoriesSheet),
+                              _buildQuickActionChip('🎁 Gifts', '12', _showGiftsSheet),
+                            ],
+                          ),
+                        ),
+                        Row(
                       children: [
                         IconButton(
                           icon: const Icon(Icons.add_photo_alternate, color: AppColors.primary),
@@ -1045,11 +1340,35 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                       ],
                     ),
+                      ],
+                    ),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActionChip(String label, String badge, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.glassBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(color: AppColors.text, fontSize: 12, fontWeight: FontWeight.w500)),
+            const SizedBox(width: 6),
+            Text(badge, style: const TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.bold)),
+          ],
+        ),
       ),
     );
   }
