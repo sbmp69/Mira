@@ -153,6 +153,9 @@ class NotificationService {
   Future<void> scheduleDailyCheckIns() async {
     if (kIsWeb) return;
 
+    // Clear any previously scheduled notifications to prevent duplicates
+    await _plugin.cancelAll();
+
     final isHinglish = await isHinglishUser();
     debugPrint('NotificationService: Scheduling daily check-ins (isHinglish: $isHinglish)');
 
