@@ -82,11 +82,11 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
         throw Exception('Invalid session');
       }
 
+      final model = (session['model'] as String?) ?? 'gpt-realtime-mini';
       _ws = await WebSocket.connect(
-        'wss://api.openai.com/v1/realtime?model=gpt-4o-mini-realtime-preview',
+        'wss://api.openai.com/v1/realtime?model=$model',
         headers: {
           'Authorization': 'Bearer $clientSecret',
-          'OpenAI-Beta': 'realtime=v1',
         },
       );
 
