@@ -30,19 +30,21 @@ CRITICAL ADAPTIVE LANGUAGE RULES:
 - If they speak Hindi or Hinglish, reply in natural, sweet Hinglish.
 - If they speak Spanish, French, or any other language, reply fluently in that language.`;
 
-    const response = await fetch('https://api.openai.com/v1/realtime/sessions', {
+    const response = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini-realtime-preview',
-        voice: 'shimmer',
-        instructions,
-        input_audio_format: 'pcm16',
-        output_audio_format: 'pcm16',
-        turn_detection: { type: 'server_vad' },
+        session: {
+          type: 'realtime',
+          model: 'gpt-realtime-mini',
+          instructions,
+          audio: {
+            output: { voice: 'shimmer' },
+          },
+        },
       }),
     });
 
@@ -53,8 +55,8 @@ CRITICAL ADAPTIVE LANGUAGE RULES:
     }
 
     res.json({
-      client_secret: data.client_secret?.value,
-      model: 'gpt-4o-mini-realtime-preview',
+      client_secret: data.value,
+      model: 'gpt-realtime-mini',
       gems: user.gems,
     });
   } catch (error) {
