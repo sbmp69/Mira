@@ -195,6 +195,12 @@ class AudioService {
 
       final tempFile = File('${Directory.systemTemp.path}/mira_rt_${DateTime.now().millisecondsSinceEpoch}.wav');
       await tempFile.writeAsBytes(wav, flush: true);
+      await _player.setAudioContext(AudioContext(
+        android: const AudioContextAndroid(
+          audioFocus: AndroidAudioFocus.none,
+          usageType: AndroidUsageType.voiceCommunication,
+        ),
+      ));
       await _player.play(DeviceFileSource(tempFile.path), volume: 1.0);
     } catch (e) {
       debugPrint('Error playing PCM16 WAV: $e');
