@@ -127,6 +127,14 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
       _listenToRealtimeEvents();
       await _startMicStream();
+
+      // Trigger Mira's initial greeting immediately on connect
+      _ws?.add(jsonEncode({
+        'type': 'response.create',
+        'response': {
+          'instructions': 'Say a short, warm, playful 1-sentence hello to start the phone call.',
+        },
+      }));
     } catch (e) {
       debugPrint('Realtime call error: $e');
       if (mounted) {
@@ -158,19 +166,19 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                 _statusText = 'Listening to you...';
               });
             }
-          } else if (type == 'response.audio_transcript.delta') {
+          } else if (type == 'response.audio_transcript.delta' || type == 'response.output_audio_transcript.delta') {
             final delta = event['delta'] as String? ?? '';
             if (mounted) {
               setState(() {
                 _lastMiraText = (_lastMiraText + delta).trim();
               });
             }
-          } else if (type == 'response.audio_transcript.done') {
+          } else if (type == 'response.audio_transcript.done' || type == 'response.output_audio_transcript.done') {
             final transcript = event['transcript'] as String? ?? '';
             if (mounted && transcript.isNotEmpty) {
               setState(() => _lastMiraText = transcript);
             }
-          } else if (type == 'response.audio.delta') {
+          } else if (type == 'response.audio.delta' || type == 'response.output_audio.delta') {
             final b64 = event['delta'] as String?;
             if (b64 != null) {
               _audioBuffer.addAll(base64Decode(b64));
@@ -182,7 +190,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                 });
               }
             }
-          } else if (type == 'response.audio.done') {
+          } else if (type == 'response.audio.done' || type == 'response.output_audio.done') {
             if (_audioBuffer.isNotEmpty) {
               final bytes = Uint8List.fromList(_audioBuffer);
               _audioBuffer.clear();
