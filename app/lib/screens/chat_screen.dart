@@ -999,8 +999,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.call, color: AppColors.textMuted),
-            onPressed: () => _showComingSoon('Voice Call'),
+            icon: const Icon(Icons.call, color: AppColors.primary),
+            onPressed: () => context.push('/call/${widget.companionId}'),
           ),
         ],
         bottom: PreferredSize(
@@ -1313,16 +1313,16 @@ class _ChatScreenState extends State<ChatScreen> {
                         const SizedBox(width: 12),
                         if (_textController.text.trim().isEmpty && selectedImageBase64 == null)
                           GestureDetector(
-                            onTap: () => _showComingSoon('Voice Messages'),
+                            onTap: _startRecording,
                             child: Container(
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.textMuted.withValues(alpha: 0.4)),
+                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.6)),
                               ),
-                              child: const Icon(Icons.mic, color: AppColors.textMuted, size: 20),
+                              child: const Icon(Icons.mic, color: AppColors.primary, size: 20),
                             ),
                           )
                         else

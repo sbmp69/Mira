@@ -5,6 +5,7 @@ import chatRouter from './routes/chat';
 import companionsRouter from './routes/companions';
 import authRouter from './routes/auth';
 import cronRouter from './routes/cron';
+import callRouter from './routes/call';
 
 dotenv.config();
 
@@ -71,6 +72,7 @@ app.use('/api/chat', chatRouter);
 app.use('/api/companions', companionsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/cron', cronRouter);
+app.use('/api/call', callRouter);
 
 if (!process.env.VERCEL) {
   app.listen(PORT as number, '0.0.0.0', () => {

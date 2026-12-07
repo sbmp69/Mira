@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../constants/colors.dart';
@@ -19,11 +22,11 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   late AnimationController _waveController;
 
   Timer? _callTimer;
+  Timer? _gemBillingTimer;
   int _callSeconds = 0;
   bool _isConnected = false;
   bool _isSpeaking = false;
   bool _isListening = false;
-  bool _isThinking = false;
   bool _isMuted = false;
   bool _isSpeakerOn = true;
   bool _isCallActive = true;
@@ -31,12 +34,9 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
   String _statusText = 'Connecting...';
   String _lastMiraText = '';
 
-  // VAD & Live Amplitude variables
-  StreamSubscription? _amplitudeSub;
-  Timer? _silenceTimer;
-  bool _speechDetected = false;
-  DateTime? _speechStartTime;
-  double _micAmplitude = 0.0;
+  WebSocket? _ws;
+  StreamSubscription<Uint8List>? _micSub;
+  final List<int> _audioBuffer = [];
 
   @override
   void initState() {
@@ -51,7 +51,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 800),
     )..repeat(reverse: true);
 
-    _initiateCall();
+    _initiateRealtimeCall();
   }
 
   @override
@@ -60,8 +60,9 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     _pulseController.dispose();
     _waveController.dispose();
     _callTimer?.cancel();
-    _silenceTimer?.cancel();
-    _amplitudeSub?.cancel();
+    _gemBillingTimer?.cancel();
+    _micSub?.cancel();
+    _ws?.close();
     AudioService.stopAudio();
     AudioService.cancelRecording();
     super.dispose();
@@ -73,252 +74,178 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
     return '$m:$s';
   }
 
-  Future<void> _initiateCall() async {
-    // Wait briefly for connection feel
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (!mounted || !_isCallActive) return;
-
-    setState(() {
-      _isConnected = true;
-      _statusText = 'Connected';
-    });
-
-    _callTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted && _isCallActive) {
-        setState(() => _callSeconds++);
-      }
-    });
-
-    // Mira greets first upon answering
-    await _miraGreeting();
-  }
-
-  Future<void> _miraGreeting() async {
-    if (!mounted || !_isCallActive) return;
-    setState(() {
-      _isThinking = true;
-      _isListening = false;
-      _statusText = 'Mira is connecting...';
-    });
-
+  Future<void> _initiateRealtimeCall() async {
     try {
-      final userId = AuthApi.getUserId() ?? 'user';
-      final res = await ChatApi.sendMessage(
-        userId,
-        widget.companionId,
-        'Hi Mira! I just called you, say hello to me!',
-        wantAudio: true,
+      final session = await ChatApi.createCallSession(widget.companionId);
+      final clientSecret = session['client_secret'] as String?;
+      if (clientSecret == null || !_isCallActive || !mounted) {
+        throw Exception('Invalid session');
+      }
+
+      _ws = await WebSocket.connect(
+        'wss://api.openai.com/v1/realtime?model=gpt-4o-mini-realtime-preview',
+        headers: {
+          'Authorization': 'Bearer $clientSecret',
+          'OpenAI-Beta': 'realtime=v1',
+        },
       );
 
-      if (!mounted || !_isCallActive) return;
-
-      final replyText = res['message']?['content'] ?? 'Hello! So good to hear from you.';
-      final audioData = res['audioData'];
+      if (!_isCallActive || !mounted) {
+        _ws?.close();
+        return;
+      }
 
       setState(() {
-        _isThinking = false;
-        _isSpeaking = true;
-        _lastMiraText = replyText;
-        _statusText = 'Mira is speaking...';
+        _isConnected = true;
+        _isListening = true;
+        _statusText = 'Live • Listening...';
       });
 
-      if (audioData != null) {
-        await AudioService.playAudioAndWait(audioData);
-      } else {
-        await Future.delayed(const Duration(seconds: 3));
-      }
+      _callTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _isCallActive) {
+          setState(() => _callSeconds++);
+        }
+      });
 
-      // Automatically transition to live listening as soon as Mira finishes speaking!
-      if (mounted && _isCallActive) {
-        setState(() => _isSpeaking = false);
-        if (!_isMuted) {
-          _startLiveListening();
-        } else {
-          setState(() => _statusText = 'Microphone Muted');
+      // Deduct 10 Gems per minute + boost Bond by 5%
+      _gemBillingTimer = Timer.periodic(const Duration(seconds: 60), (_) async {
+        if (!_isCallActive || !mounted) return;
+        try {
+          await ChatApi.spendGems(widget.companionId, 10, 5);
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Out of Gems 💎! Call ended.'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+            _endCall();
+          }
         }
-      }
+      });
+
+      _listenToRealtimeEvents();
+      await _startMicStream();
     } catch (e) {
-      debugPrint('Error during Mira greeting: $e');
-      if (mounted && _isCallActive) {
-        setState(() {
-          _isThinking = false;
-          _isSpeaking = false;
-        });
-        if (!_isMuted) {
-          _startLiveListening();
-        }
+      debugPrint('Realtime call error: $e');
+      if (mounted) {
+        final msg = e.toString().contains('INSUFFICIENT_GEMS')
+            ? 'Need at least 10 💎 Gems for a live call'
+            : 'Could not connect live call';
+        setState(() => _statusText = msg);
+        await Future.delayed(const Duration(seconds: 2));
+        if (mounted) context.pop();
       }
     }
   }
 
-  /// Automatically listens to user speech continuously (hands-free live call)
-  Future<void> _startLiveListening() async {
-    if (!_isCallActive || !mounted || _isMuted) return;
+  void _listenToRealtimeEvents() {
+    _ws?.listen(
+      (raw) async {
+        if (!_isCallActive || !mounted) return;
+        try {
+          final event = jsonDecode(raw as String);
+          final type = event['type'] as String?;
 
-    final hasPerm = await AudioService.requestPermission();
-    if (!hasPerm) {
+          if (type == 'input_audio_buffer.speech_started') {
+            _audioBuffer.clear();
+            await AudioService.stopAudio();
+            if (mounted) {
+              setState(() {
+                _isSpeaking = false;
+                _isListening = true;
+                _statusText = 'Listening to you...';
+              });
+            }
+          } else if (type == 'response.audio_transcript.delta') {
+            final delta = event['delta'] as String? ?? '';
+            if (mounted) {
+              setState(() {
+                _lastMiraText = (_lastMiraText + delta).trim();
+              });
+            }
+          } else if (type == 'response.audio_transcript.done') {
+            final transcript = event['transcript'] as String? ?? '';
+            if (mounted && transcript.isNotEmpty) {
+              setState(() => _lastMiraText = transcript);
+            }
+          } else if (type == 'response.audio.delta') {
+            final b64 = event['delta'] as String?;
+            if (b64 != null) {
+              _audioBuffer.addAll(base64Decode(b64));
+              if (mounted && !_isSpeaking) {
+                setState(() {
+                  _isSpeaking = true;
+                  _isListening = false;
+                  _statusText = 'Mira is speaking...';
+                });
+              }
+            }
+          } else if (type == 'response.audio.done') {
+            if (_audioBuffer.isNotEmpty) {
+              final bytes = Uint8List.fromList(_audioBuffer);
+              _audioBuffer.clear();
+              await AudioService.playPcm16Bytes(bytes);
+            }
+            if (mounted) {
+              setState(() {
+                _isSpeaking = false;
+                _isListening = !_isMuted;
+                _statusText = _isMuted ? 'Microphone Muted' : 'Live • Listening...';
+              });
+            }
+          }
+        } catch (e) {
+          debugPrint('WS parse error: $e');
+        }
+      },
+      onDone: () {
+        if (mounted && _isCallActive) _endCall();
+      },
+      onError: (err) {
+        debugPrint('WS error: $err');
+      },
+    );
+  }
+
+  Future<void> _startMicStream() async {
+    final stream = await AudioService.startPcmStream();
+    if (stream == null) {
       if (mounted) setState(() => _statusText = 'Microphone permission required');
       return;
     }
 
-    final ok = await AudioService.startRecording();
-    if (!ok || !_isCallActive || !mounted) return;
-
-    setState(() {
-      _isListening = true;
-      _isSpeaking = false;
-      _isThinking = false;
-      _statusText = 'Listening to you...';
-      _micAmplitude = 0.0;
+    _micSub = stream.listen((chunk) {
+      if (!_isCallActive || _isMuted || _ws == null) return;
+      _ws!.add(jsonEncode({
+        'type': 'input_audio_buffer.append',
+        'audio': base64Encode(chunk),
+      }));
     });
-
-    _amplitudeSub?.cancel();
-    _silenceTimer?.cancel();
-    _speechDetected = false;
-    _speechStartTime = null;
-
-    // Listen to real-time mic volume for dynamic waveform and Voice Activity Detection
-    _amplitudeSub = AudioService.onAmplitudeChanged(const Duration(milliseconds: 150)).listen((amp) {
-      if (!_isCallActive || !_isListening || _isMuted) return;
-
-      final currentDb = amp.current; // -160 to 0 dBFS
-
-      if (mounted) {
-        // Normalize dB from -60..0 dBFS to 0.0..1.0
-        final normalized = ((currentDb + 55) / 55).clamp(0.0, 1.0);
-        setState(() => _micAmplitude = normalized);
-      }
-
-      // Voice Activity Detection (VAD) threshold
-      // Ambient noise is typically below -40 dB; speech is above -34 dB
-      if (currentDb > -34.0) {
-        _speechDetected = true;
-        _speechStartTime ??= DateTime.now();
-
-        // User is actively talking; cancel silence timer
-        _silenceTimer?.cancel();
-        _silenceTimer = null;
-      } else if (_speechDetected) {
-        // User was speaking, now paused/silent
-        _silenceTimer ??= Timer(const Duration(milliseconds: 1600), () {
-          // 1.6s of silence after speaking -> auto-send!
-          _onUserFinishedSpeaking();
-        });
-      }
-
-      // Max continuous speech safety timeout (20s)
-      if (_speechStartTime != null && DateTime.now().difference(_speechStartTime!).inSeconds >= 20) {
-        _onUserFinishedSpeaking();
-      }
-    });
-  }
-
-  /// Called automatically when user stops speaking
-  Future<void> _onUserFinishedSpeaking() async {
-    if (!_isListening || !_isCallActive || !mounted) return;
-
-    _amplitudeSub?.cancel();
-    _silenceTimer?.cancel();
-
-    setState(() {
-      _isListening = false;
-      _isThinking = true;
-      _statusText = 'Mira is thinking...';
-      _micAmplitude = 0.0;
-    });
-
-    final audioBase64 = await AudioService.stopRecording();
-    if (!_isCallActive || !mounted) return;
-
-    if (audioBase64 == null || !_speechDetected) {
-      // Nothing audible recorded, seamlessly continue listening
-      _startLiveListening();
-      return;
-    }
-
-    try {
-      final userId = AuthApi.getUserId() ?? 'user';
-      final res = await ChatApi.sendMessage(
-        userId,
-        widget.companionId,
-        'Live call message',
-        audioBase64: audioBase64,
-        wantAudio: true,
-      );
-
-      if (!_isCallActive || !mounted) return;
-
-      final replyText = res['message']?['content'] ?? '';
-      final audioData = res['audioData'];
-
-      setState(() {
-        _isThinking = false;
-        _isSpeaking = true;
-        _lastMiraText = replyText;
-        _statusText = 'Mira is speaking...';
-      });
-
-      if (audioData != null) {
-        await AudioService.playAudioAndWait(audioData);
-      } else {
-        await Future.delayed(const Duration(seconds: 3));
-      }
-
-      // Immediately loop back to live listening as soon as Mira finishes speaking!
-      if (mounted && _isCallActive) {
-        setState(() => _isSpeaking = false);
-        if (!_isMuted) {
-          _startLiveListening();
-        } else {
-          setState(() => _statusText = 'Microphone Muted');
-        }
-      }
-    } catch (e) {
-      debugPrint('Error sending live call message: $e');
-      if (mounted && _isCallActive) {
-        setState(() {
-          _isThinking = false;
-          _statusText = 'Reconnecting...';
-        });
-        await Future.delayed(const Duration(milliseconds: 1000));
-        if (!_isMuted) _startLiveListening();
-      }
-    }
   }
 
   void _toggleMute() {
     setState(() {
       _isMuted = !_isMuted;
+      _isListening = !_isMuted && !_isSpeaking;
+      _statusText = _isMuted ? 'Microphone Muted' : 'Live • Listening...';
     });
-
-    if (_isMuted) {
-      _amplitudeSub?.cancel();
-      _silenceTimer?.cancel();
-      AudioService.cancelRecording();
-      setState(() {
-        _isListening = false;
-        _statusText = 'Microphone Muted';
-      });
-    } else {
-      if (!_isSpeaking && !_isThinking) {
-        _startLiveListening();
-      }
-    }
   }
 
   void _toggleSpeaker() {
-    setState(() {
-      _isSpeakerOn = !_isSpeakerOn;
-    });
+    setState(() => _isSpeakerOn = !_isSpeakerOn);
   }
 
   void _endCall() {
     _isCallActive = false;
-    _amplitudeSub?.cancel();
-    _silenceTimer?.cancel();
+    _callTimer?.cancel();
+    _gemBillingTimer?.cancel();
+    _micSub?.cancel();
+    _ws?.close();
     AudioService.stopAudio();
     AudioService.cancelRecording();
-    context.pop();
+    if (mounted) context.pop();
   }
 
   @override
@@ -328,7 +255,6 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
       body: SafeArea(
         child: Column(
           children: [
-            // Top Bar: Back & Live Call Badge
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
@@ -374,40 +300,29 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                     ),
                   ),
                   const Spacer(),
-                  const SizedBox(width: 48), // balance back button
+                  const SizedBox(width: 48),
                 ],
               ),
             ),
 
             const Spacer(),
 
-            // Center Avatar & Interactive Audio Soundwave Rings
             AnimatedBuilder(
-              animation: Listenable.merge([_pulseController, _waveController]),
+              animation: _pulseController,
               builder: (context, child) {
-                // Mira speech pulse
-                final miraPulse = _isSpeaking ? _pulseController.value * 28 : 0.0;
-                // Live user voice amplitude reaction
-                final userPulse = _isListening ? (_micAmplitude * 32.0) : 0.0;
-                final totalPulse = miraPulse + userPulse;
-
-                final glowColor = _isSpeaking
-                    ? AppColors.primary
-                    : (_isListening
-                        ? (_micAmplitude > 0.1 ? Colors.greenAccent : AppColors.primary.withValues(alpha: 0.5))
-                        : AppColors.primary);
-
+                final pulse = (_isSpeaking || _isListening) ? _pulseController.value * 24 : 0.0;
+                final glowColor = _isSpeaking ? AppColors.primary : Colors.greenAccent;
                 return Container(
-                  width: 175 + totalPulse,
-                  height: 175 + totalPulse,
+                  width: 175 + pulse,
+                  height: 175 + pulse,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
-                      if (_isSpeaking || (_isListening && _micAmplitude > 0.15))
+                      if (_isSpeaking || _isListening)
                         BoxShadow(
-                          color: glowColor.withValues(alpha: 0.4),
-                          blurRadius: 40 + totalPulse,
-                          spreadRadius: 8 + totalPulse / 2,
+                          color: glowColor.withValues(alpha: 0.35),
+                          blurRadius: 40 + pulse,
+                          spreadRadius: 8 + pulse / 2,
                         ),
                     ],
                   ),
@@ -418,11 +333,7 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: _isSpeaking
-                        ? AppColors.primary
-                        : (_isListening
-                            ? (_micAmplitude > 0.15 ? Colors.greenAccent : AppColors.surfaceLight)
-                            : AppColors.surfaceLight),
+                    color: _isSpeaking ? AppColors.primary : (_isListening ? Colors.greenAccent : AppColors.surfaceLight),
                     width: 3,
                   ),
                 ),
@@ -436,7 +347,6 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
             const SizedBox(height: 28),
 
-            // Companion Name
             const Text(
               'M I R A',
               style: TextStyle(
@@ -449,41 +359,16 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
             const SizedBox(height: 14),
 
-            // Dynamic Live Wave Bars & Status
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (_isSpeaking || _isListening) ...[
-                  _buildSoundWaveBar(0.6),
-                  const SizedBox(width: 4),
-                  _buildSoundWaveBar(1.0),
-                  const SizedBox(width: 4),
-                  _buildSoundWaveBar(0.4),
-                  const SizedBox(width: 8),
-                ],
-                Text(
-                  _statusText,
-                  style: TextStyle(
-                    color: _isListening
-                        ? Colors.greenAccent
-                        : (_isSpeaking ? AppColors.primary : AppColors.textMuted),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                if (_isSpeaking || _isListening) ...[
-                  const SizedBox(width: 8),
-                  _buildSoundWaveBar(0.5),
-                  const SizedBox(width: 4),
-                  _buildSoundWaveBar(0.9),
-                  const SizedBox(width: 4),
-                  _buildSoundWaveBar(0.3),
-                ],
-              ],
+            Text(
+              _statusText,
+              style: TextStyle(
+                color: _isListening ? Colors.greenAccent : (_isSpeaking ? AppColors.primary : AppColors.textMuted),
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 1.2,
+              ),
             ),
 
-            // Real-time Subtitle box when Mira speaks
             if (_lastMiraText.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 18),
@@ -511,13 +396,11 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
 
             const Spacer(),
 
-            // Bottom Authentic Phone Call Controls
             Padding(
               padding: const EdgeInsets.only(bottom: 40, left: 24, right: 24),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  // Mute / Unmute Button
                   _buildCallControlButton(
                     icon: _isMuted ? Icons.mic_off : Icons.mic,
                     label: _isMuted ? 'Unmute' : 'Mute',
@@ -525,8 +408,6 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                     activeColor: Colors.redAccent,
                     onTap: _toggleMute,
                   ),
-
-                  // End Call Button (Prominent Red Phone Button)
                   GestureDetector(
                     onTap: _endCall,
                     child: Column(
@@ -551,17 +432,11 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                         const SizedBox(height: 8),
                         const Text(
                           'End Call',
-                          style: TextStyle(
-                            color: Colors.redAccent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.w500),
                         ),
                       ],
                     ),
                   ),
-
-                  // Speaker Button
                   _buildCallControlButton(
                     icon: _isSpeakerOn ? Icons.volume_up : Icons.volume_down,
                     label: _isSpeakerOn ? 'Speaker' : 'Earpiece',
@@ -575,26 +450,6 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildSoundWaveBar(double heightFactor) {
-    return AnimatedBuilder(
-      animation: _waveController,
-      builder: (context, child) {
-        final animValue = (_isSpeaking || _isListening)
-            ? (0.3 + 0.7 * ((_waveController.value + heightFactor) % 1.0))
-            : 0.3;
-        final barHeight = 6.0 + 14.0 * animValue * (_isListening ? (_micAmplitude + 0.3) : 1.0);
-        return Container(
-          width: 3,
-          height: barHeight,
-          decoration: BoxDecoration(
-            color: _isListening ? Colors.greenAccent : AppColors.primary,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        );
-      },
     );
   }
 
@@ -621,20 +476,10 @@ class _CallScreenState extends State<CallScreen> with TickerProviderStateMixin {
                 width: 1.5,
               ),
             ),
-            child: Icon(
-              icon,
-              color: isActive ? activeColor : AppColors.text,
-              size: 26,
-            ),
+            child: Icon(icon, color: isActive ? activeColor : AppColors.text, size: 26),
           ),
           const SizedBox(height: 8),
-          Text(
-            label,
-            style: TextStyle(
-              color: isActive ? activeColor : AppColors.textMuted,
-              fontSize: 12,
-            ),
-          ),
+          Text(label, style: TextStyle(color: isActive ? activeColor : AppColors.textMuted, fontSize: 12)),
         ],
       ),
     );

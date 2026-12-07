@@ -212,6 +212,26 @@ class ChatApi {
     return data;
   }
 
+  static Future<Map<String, dynamic>> createCallSession(String companionId) async {
+    final token = AuthApi.getToken();
+    final response = await http.post(
+      Uri.parse('$baseUrl/call/session'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'companionId': companionId}),
+    );
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 402) {
+      throw Exception('INSUFFICIENT_GEMS');
+    }
+    if (response.statusCode >= 400) {
+      throw Exception(data['error'] ?? 'Failed to start call session');
+    }
+    return data;
+  }
+
   static Future<List<dynamic>> getChatHistory(String companionId) async {
     final token = AuthApi.getToken();
     final response = await http.get(

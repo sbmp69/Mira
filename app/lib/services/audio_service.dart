@@ -139,6 +139,66 @@ class AudioService {
     }
   }
 
+  /// Start raw PCM16 24kHz mono audio stream for OpenAI Realtime API
+  static Future<Stream<Uint8List>?> startPcmStream() async {
+    try {
+      final hasPerm = await _recorder.hasPermission();
+      if (!hasPerm) return null;
+      _isRecording = true;
+      return await _recorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 24000,
+          numChannels: 1,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Error starting PCM stream: $e');
+      _isRecording = false;
+      return null;
+    }
+  }
+
+  /// Wrap raw PCM16 24kHz mono bytes in a 44-byte WAV header and play
+  static Future<void> playPcm16Bytes(Uint8List pcmBytes) async {
+    try {
+      const sampleRate = 24000;
+      const numChannels = 1;
+      const bitsPerSample = 16;
+      const byteRate = sampleRate * numChannels * (bitsPerSample ~/ 8);
+      const blockAlign = numChannels * (bitsPerSample ~/ 8);
+      final dataSize = pcmBytes.length;
+      final fileSize = 36 + dataSize;
+
+      final header = ByteData(44);
+      // "RIFF"
+      header.setUint8(0, 0x52); header.setUint8(1, 0x49); header.setUint8(2, 0x46); header.setUint8(3, 0x46);
+      header.setUint32(4, fileSize, Endian.little);
+      // "WAVE"
+      header.setUint8(8, 0x57); header.setUint8(9, 0x41); header.setUint8(10, 0x56); header.setUint8(11, 0x45);
+      // "fmt "
+      header.setUint8(12, 0x66); header.setUint8(13, 0x6D); header.setUint8(14, 0x74); header.setUint8(15, 0x20);
+      header.setUint32(16, 16, Endian.little);
+      header.setUint16(20, 1, Endian.little); // PCM
+      header.setUint16(22, numChannels, Endian.little);
+      header.setUint32(24, sampleRate, Endian.little);
+      header.setUint32(28, byteRate, Endian.little);
+      header.setUint16(32, blockAlign, Endian.little);
+      header.setUint16(34, bitsPerSample, Endian.little);
+      // "data"
+      header.setUint8(36, 0x64); header.setUint8(37, 0x61); header.setUint8(38, 0x74); header.setUint8(39, 0x61);
+      header.setUint32(40, dataSize, Endian.little);
+
+      final wav = Uint8List(44 + dataSize);
+      wav.setRange(0, 44, header.buffer.asUint8List());
+      wav.setRange(44, 44 + dataSize, pcmBytes);
+
+      await _player.play(BytesSource(wav));
+    } catch (e) {
+      debugPrint('Error playing PCM16 WAV: $e');
+    }
+  }
+
   /// Stop playing audio
   static Future<void> stopAudio() async {
     try {
