@@ -193,7 +193,9 @@ class AudioService {
       wav.setRange(0, 44, header.buffer.asUint8List());
       wav.setRange(44, 44 + dataSize, pcmBytes);
 
-      await _player.play(BytesSource(wav));
+      final tempFile = File('${Directory.systemTemp.path}/mira_rt_${DateTime.now().millisecondsSinceEpoch}.wav');
+      await tempFile.writeAsBytes(wav, flush: true);
+      await _player.play(DeviceFileSource(tempFile.path), volume: 1.0);
     } catch (e) {
       debugPrint('Error playing PCM16 WAV: $e');
     }
