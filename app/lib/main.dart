@@ -11,6 +11,7 @@ import 'screens/home_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/call_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/paywall_screen.dart';
 import 'services/notification_service.dart';
 
 Future<void> main() async {
@@ -66,6 +67,10 @@ final _router = GoRouter(
       builder: (context, state) {
         return CallScreen(companionId: state.pathParameters['id']!);
       },
+    ),
+    GoRoute(
+      path: '/paywall',
+      builder: (context, state) => const PaywallScreen(),
     ),
   ],
 );
