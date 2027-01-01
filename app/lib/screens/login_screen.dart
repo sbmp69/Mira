@@ -15,6 +15,20 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _loading = false;
 
+  String _friendlyError(Object e) {
+    final s = e.toString().toLowerCase();
+    if (s.contains('invalid_credentials') || s.contains('invalid login')) {
+      return 'Incorrect email or password. Please try again.';
+    }
+    if (s.contains('sign_in_failed') || s.contains('apiexception: 10')) {
+      return 'Google Sign-In is unavailable on this build. Please use Email & Password.';
+    }
+    if (s.contains('network') || s.contains('socket')) {
+      return 'Network error. Please check your internet connection.';
+    }
+    return 'Unable to sign in. Please check your details and try again.';
+  }
+
   Future<void> _handleLogin() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -27,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Login Failed: ${e.toString()}')),
+          SnackBar(content: Text(_friendlyError(e))),
         );
       }
     } finally {
@@ -43,7 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Google Login Failed: ${e.toString()}')),
+          SnackBar(content: Text(_friendlyError(e))),
         );
       }
     } finally {

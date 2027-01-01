@@ -16,6 +16,23 @@ class _SignupScreenState extends State<SignupScreen> {
   final _passwordController = TextEditingController();
   bool _loading = false;
 
+  String _friendlyError(Object e) {
+    final s = e.toString().toLowerCase();
+    if (s.contains('at least 6 characters') || s.contains('weak_password')) {
+      return 'Password must be at least 6 characters long.';
+    }
+    if (s.contains('already registered') || s.contains('already exists')) {
+      return 'An account with this email already exists. Please sign in.';
+    }
+    if (s.contains('invalid_email') || s.contains('unable to validate email')) {
+      return 'Please enter a valid email address.';
+    }
+    if (s.contains('sign_in_failed') || s.contains('apiexception: 10')) {
+      return 'Google Sign-In is unavailable on this build. Please use Email & Password.';
+    }
+    return 'Unable to create account. Please check your details and try again.';
+  }
+
   Future<void> _handleSignup() async {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
@@ -29,7 +46,7 @@ class _SignupScreenState extends State<SignupScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Signup Failed: ${e.toString()}')),
+          SnackBar(content: Text(_friendlyError(e))),
         );
       }
     } finally {
@@ -45,7 +62,7 @@ class _SignupScreenState extends State<SignupScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Google Signup Failed: ${e.toString()}')),
+          SnackBar(content: Text(_friendlyError(e))),
         );
       }
     } finally {
