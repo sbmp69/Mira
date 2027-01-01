@@ -7,18 +7,38 @@ class AdService {
   static RewardedAd? _rewardedAd;
   static InterstitialAd? _interstitialAd;
 
-  static String get bannerAdUnitId => Platform.isAndroid
-      ? 'ca-app-pub-8386051374466236/4215698590'
-      : 'ca-app-pub-3940256099942544/2934735716';
+  static String get bannerAdUnitId {
+    if (!kReleaseMode) {
+      return Platform.isAndroid
+          ? 'ca-app-pub-3940256099942544/6300978111'
+          : 'ca-app-pub-3940256099942544/2934735716';
+    }
+    return Platform.isAndroid
+        ? 'ca-app-pub-8386051374466236/4215698590'
+        : 'ca-app-pub-3940256099942544/2934735716';
+  }
 
-  // Google's official test Ad Unit IDs (replace with your real AdMob IDs before production .aab)
-  static String get rewardedAdUnitId => Platform.isAndroid
-      ? 'ca-app-pub-8386051374466236/4166762988'
-      : 'ca-app-pub-3940256099942544/1712485313';
+  static String get rewardedAdUnitId {
+    if (!kReleaseMode) {
+      return Platform.isAndroid
+          ? 'ca-app-pub-3940256099942544/5224354917'
+          : 'ca-app-pub-3940256099942544/1712485313';
+    }
+    return Platform.isAndroid
+        ? 'ca-app-pub-8386051374466236/4166762988'
+        : 'ca-app-pub-3940256099942544/1712485313';
+  }
 
-  static String get interstitialAdUnitId => Platform.isAndroid
-      ? 'ca-app-pub-8386051374466236/8430275773'
-      : 'ca-app-pub-3940256099942544/4411468910';
+  static String get interstitialAdUnitId {
+    if (!kReleaseMode) {
+      return Platform.isAndroid
+          ? 'ca-app-pub-3940256099942544/1033173712'
+          : 'ca-app-pub-3940256099942544/4411468910';
+    }
+    return Platform.isAndroid
+        ? 'ca-app-pub-8386051374466236/8430275773'
+        : 'ca-app-pub-3940256099942544/4411468910';
+  }
 
   static Future<void> init() async {
     if (_initialized || kIsWeb) return;
