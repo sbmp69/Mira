@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import '../constants/colors.dart';
+import '../services/ad_service.dart';
+import '../services/api.dart';
 
 class PaywallScreen extends StatefulWidget {
   const PaywallScreen({super.key});
@@ -191,6 +193,44 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       const SizedBox(width: 10),
                       Expanded(child: _gemPackCard('mira_gems_500', '500 💎', '₹349')),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.play_circle_outline, color: AppColors.primary),
+                    label: const Text(
+                      'WATCH AD FOR +5 FREE 💎',
+                      style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, letterSpacing: 1),
+                    ),
+                    onPressed: () async {
+                      final shown = await AdService.showRewardedAd(
+                        onRewardEarned: () async {
+                          try {
+                            await ChatApi.rewardGems(5);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('+5 💎 Gems added to your account!'),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            }
+                          } catch (_) {}
+                        },
+                      );
+                      if (!shown && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Ad is loading, please try again in a few seconds.'),
+                            backgroundColor: AppColors.surfaceLight,
+                          ),
+                        );
+                      }
+                    },
                   ),
 
                   if (!_isAvailable)

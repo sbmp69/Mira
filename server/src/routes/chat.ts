@@ -253,4 +253,22 @@ router.post('/spend-gems', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/chat/reward-gems (called after watching a Rewarded Ad)
+router.post('/reward-gems', requireAuth, async (req, res) => {
+  try {
+    const userId = (req as any).userId;
+    const amount = Math.min(20, Math.max(1, Number(req.body.amount) || 5));
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: { gems: { increment: amount } },
+    });
+
+    res.json({ gems: updatedUser.gems });
+  } catch (error) {
+    console.error('Reward gems error:', error);
+    res.status(500).json({ error: 'Failed to reward gems' });
+  }
+});
+
 export default router;

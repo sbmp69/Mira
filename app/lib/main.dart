@@ -13,6 +13,7 @@ import 'screens/call_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/paywall_screen.dart';
 import 'services/notification_service.dart';
+import 'services/ad_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +24,7 @@ Future<void> main() async {
   );
   // Initialize proactive check-in notifications (3 times daily, multi-language)
   await NotificationService().init();
+  await AdService.init();
   runApp(const MiraApp());
 }
 

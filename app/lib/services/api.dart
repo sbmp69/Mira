@@ -212,6 +212,23 @@ class ChatApi {
     return data;
   }
 
+  static Future<int> rewardGems(int amount) async {
+    final token = AuthApi.getToken();
+    final response = await http.post(
+      Uri.parse('$baseUrl/chat/reward-gems'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'amount': amount}),
+    );
+    if (response.statusCode >= 400) {
+      throw Exception('Failed to reward gems');
+    }
+    final data = jsonDecode(response.body);
+    return (data['gems'] as num?)?.toInt() ?? 0;
+  }
+
   static Future<Map<String, dynamic>> createCallSession(String companionId) async {
     final token = AuthApi.getToken();
     final response = await http.post(
